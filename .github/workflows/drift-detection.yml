@@ -61,3 +61,39 @@ jobs:
             echo "ERROR running terraform plan in layer: ${{ matrix.layer }}"
             exit 1
           fi
+
+  publish-heartbeat:
+    name: "Publish Drift Audit Heartbeat (SSM)"
+    needs: [detect-drift]
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Authenticate via AWS OIDC (Zero Static Keys)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/GitHubActionsLandingZoneRole
+          aws-region: us-east-1
+          mask-aws-account-id: true
+
+      - name: Write Drift Audit Heartbeat to SSM Parameter Store
+        env:
+          AUDIT_RESULT: ${{ needs.detect-drift.result }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+          COMMIT_SHA: ${{ github.sha }}
+          TRIGGER_EVENT: ${{ github.event_name }}
+        run: |
+          PAYLOAD=$(jq -nc \
+            --arg result "$AUDIT_RESULT" \
+            --arg run_id "$RUN_ID" \
+            --arg run_number "$RUN_NUMBER" \
+            --arg sha "${COMMIT_SHA:0:7}" \
+            --arg event "$TRIGGER_EVENT" \
+            '{result:$result, run_id:$run_id, run_number:$run_number, sha:$sha, event:$event}')
+          aws ssm put-parameter \
+            --name "/forrad/governance/drift-audit-heartbeat" \
+            --type "String" \
+            --value "$PAYLOAD" \
+            --overwrite
+          echo "Published drift heartbeat to SSM: $PAYLOAD"
