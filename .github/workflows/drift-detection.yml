@@ -9,8 +9,6 @@ concurrency:
   group: platform-drift-detection
   cancel-in-progress: false
 
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 permissions:
   id-token: write
@@ -27,19 +25,20 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
         with:
           terraform_version: "1.10.5"
           terraform_wrapper: false
 
       - name: Authenticate via AWS OIDC (Zero Static Keys)
-        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
         with:
           role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/GitHubActionsLandingZoneRole
           aws-region: us-east-1
+          mask-aws-account-id: true
 
       - name: Terraform Init (${{ matrix.layer }})
         run: terraform -chdir="${{ matrix.layer }}" init -input=false -backend-config="bucket=corp-platform-tfstate-${{ secrets.AWS_ACCOUNT_ID }}-us-east-1"
