@@ -3,7 +3,7 @@
 Production-grade, multi-account AWS Landing Zone and Hybrid Edge Telemetry Fabric engineered with **Terraform**, **AWS Organizations (SCPs & Stage 4 Account Factory)**, **AWS IAM Roles Anywhere (X.509 mTLS)**, **Rootless Podman Systemd Quadlets**, and **SHA-Pinned Shift-Left Policy-as-Code (Checkov + GitHub OIDC)**.
 
 * **Live Production Tactical HUD:** [https://forradwx.app](https://forradwx.app)
-* **Current Release Baseline:** `v0.6.0-stage4-account-factory`
+* **Current Release Baseline:** `v0.7.0-watchdog-finops-hardening`
 
 ---
 
