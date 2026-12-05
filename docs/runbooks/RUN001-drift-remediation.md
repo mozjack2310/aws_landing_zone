@@ -3,7 +3,7 @@
 ## Runbook Info
 | Runbook ID | Description | Tools Used | Special Permissions | Runbook Author | Last Updated | Escalation POC |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| RUN001 | Triage, calibrate, and remediate radar telemetry drift across NEXRAD Level III stations (KBMX, KHTX, KMOB, KMXX) and IoT Edge nodes | Podman, AWS Athena, Redis 7 ACLs, AWS SNS, Python 3.12 | AWS IAM `ForRadEdgeBrokerRole-dev` (X.509 mTLS) / Local Rootless Podman | Platform Engineering | 2026-11-12 | Principal Cloud Architect |
+| RUN001 | Triage, calibrate, and remediate radar telemetry drift across NEXRAD Level III stations (KBMX, KHTX, KMOB, KMXX) and IoT Edge nodes | Podman, AWS Athena, Redis 7 ACLs, AWS SNS, Python 3.12 | AWS IAM `ForRadEdgeBrokerRole-dev` (X.509 mTLS) / Local Rootless Podman | Platform Engineering | 2026-12-05 | Principal Cloud Architect |
 
 ---
 
@@ -51,3 +51,28 @@
    systemctl --user start forrad-drift-audit.service
    systemctl --user status forrad-drift-audit.service -l --no-pager
    ~~~
+
+---
+
+## 4. Control-Plane Drift Watchdog & SQS DLQ Triage (`ADR-011`)
+
+### 4.1 Trigger Conditions
+* **Watchdog SNS Alert (`[CRITICAL] ForRadWX Drift Audit Heartbeat Alert`):** Emitted by `forrad-drift-heartbeat-watchdog` (`cron(0 7 * * ? *)`, `America/Chicago`) if `/forrad/governance/drift-audit-heartbeat` is older than `30.0` hours (`STALE_HEARTBEAT`) or records `result != "success"` (`AUDIT_FAILED`).
+* **DLQ CloudWatch Alarm (`forrad-drift-heartbeat-watchdog-dlq-nonempty`):** Fires if EventBridge Scheduler or Lambda exhausts retries and deposits a failed event into `forrad-drift-heartbeat-watchdog-dlq`.
+
+### 4.2 Triage & Verification (`$0.00` Read-Only)
+~~~bash
+aws ssm get-parameter --region us-east-1 --name "/forrad/governance/drift-audit-heartbeat" \
+  --query 'Parameter.{LastModifiedLocal:LastModifiedDate,Value:Value}' --output json \
+  | jq '{LastModifiedLocal, Payload: (.Value | fromjson)}'
+gh run list --workflow=drift-detection.yml --limit 5
+aws logs tail /aws/lambda/forrad-drift-heartbeat-watchdog --region us-east-1 --since 48h
+aws sqs get-queue-attributes --region us-east-1 \
+  --queue-url "$(aws sqs get-queue-url --region us-east-1 --queue-name forrad-drift-heartbeat-watchdog-dlq --query QueueUrl --output text)" \
+  --attribute-names ApproximateNumberOfMessages ApproximateNumberOfMessagesNotVisible --output table
+~~~
+
+### 4.3 Remediation Steps
+1. **Stale Heartbeat (`STALE_HEARTBEAT`):** Re-enable if GitHub auto-paused (`gh workflow enable drift-detection.yml`), dispatch `gh workflow run drift-detection.yml`, and confirm SSM `LastModifiedLocal` refreshes.
+2. **Failed Drift Audit (`AUDIT_FAILED`):** Inspect `gh run view <RUN_ID> --log-failed`, reconcile via Terraform (no Console click-patching), apply locally, push converged IaC, and re-run `drift-detection.yml`.
+3. **DLQ Alarm Triggered:** Peek the failed payload (`aws sqs receive-message`), fix the IAM/Lambda fault in `governance/drift_watchdog.tf`, verify `HEALTHY`, and delete the resolved DLQ message so the alarm returns to `OK`.

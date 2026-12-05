@@ -2,7 +2,7 @@
 
 This register tracks the architectural evolution of the **ForRad Enterprise AWS Landing Zone & Hybrid Distributed Event Fabric** from Day-0 bootstrap through Stage 4 multi-account vending (`v0.6.0-stage4-account-factory`).
 
-## Master Decision Ledger (`ADR-001` through `ADR-010`)
+## Master Decision Ledger (`ADR-001` through `ADR-011`)
 
 | ADR ID | Date | Title | Status & Evolution | Idle FinOps Impact | Primary Codebase Binding |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -16,6 +16,7 @@ This register tracks the architectural evolution of the **ForRad Enterprise AWS 
 | **ADR-008** | 2026-11-06 | Edge Identity Perimeter, Offline Root CA Vaulting & Redis 7 ACL Lockdown | **Accepted** | `$0.00 / mo` (Local Vault + ACL) | `spoke-vending/main.tf`, `deploy/quadlets/` |
 | **ADR-009** | 2026-11-06 | Rootless Container Sandboxing (`DropCapability=ALL`), Socket Tuning & Origin Headers | **Accepted** | `$0.00 / mo` (RHEL 10 WSL2) | `deploy/quadlets/`, `edge-broker/Dockerfile` |
 | [**ADR-010**](ADR-010-multi-account-vending-and-supply-chain.md) | 2026-11-12 | Stage 4 Multi-Account Vending Factory, SHA-Pinned CI/CD & 15m Drift Timer | **Accepted** | `$0.00 / mo` (Zero Acct Fee) | `governance/accounts.tf`, `.github/workflows/` |
+| [**ADR-011**](ADR-011-zero-secret-drift-watchdog-and-finops-guardrails.md) | 2026-12-05 | Zero-Secret Drift Watchdog, SQS DLQ Alarm, DynamoDB Limiter & Pre-Commit Gate | **Accepted** | `$0.00 / mo` (Free Tier / Local) | `governance/drift_watchdog.tf`, `spoke-vending/main.tf`, `scripts/git-hooks/pre-commit` |
 
 ---
 
@@ -70,3 +71,6 @@ This register tracks the architectural evolution of the **ForRad Enterprise AWS 
 * **Status:** Accepted (2026-11-12) — **Full Specification:** [docs/adr/ADR-010-multi-account-vending-and-supply-chain.md](ADR-010-multi-account-vending-and-supply-chain.md)
 * **Context:** Stage 4 required a zero-drift member account vending factory (`governance/accounts.tf`), cryptographic pinning of all third-party GitHub Actions (`SEC11-BP02`), and autonomous 15-minute X.509 drift auditing (`RUN001`).
 * **Decision Outcome:** Codified `var.vended_accounts` (`default = {}`, `close_on_deletion = true`, RFC 5233 email validation), pinned all 7 GitHub Actions across `shift-left-pac.yml` and `drift-detection.yml` to 40-character commit SHAs (`60/60` Checkov checks passed), and automated `forrad-drift-audit.timer` under `AWS_PROFILE=forrad-edge-broker`.
+
+### ADR-011: Zero-Secret Drift Heartbeat Watchdog, Blast-Radius FinOps Limiter & Pre-Commit OPSEC Gate
+* **Status:** Accepted (2026-12-05) — **Full Specification:** [docs/adr/ADR-011-zero-secret-drift-watchdog-and-finops-guardrails.md](ADR-011-zero-secret-drift-watchdog-and-finops-guardrails.md)

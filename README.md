@@ -83,7 +83,7 @@ While the infrastructure's **idle baseline is `$0.00/month`** (zero NAT Gateways
 ## 3. Empirical Verification Artifacts & Operational Runbooks
 
 * [ADR-011: Zero-Secret Drift Watchdog, DynamoDB Limiter & Pre-Commit OPSEC Gate](docs/adr/ADR-011-zero-secret-drift-watchdog-and-finops-guardrails.md)
-* [Architecture Decision Records — Complete Chronological Register (`ADR-001` to `ADR-010`)](docs/adr/ADR_INDEX.md)
+* [Architecture Decision Records — Complete Chronological Register (`ADR-001` to `ADR-011`)](docs/adr/ADR_INDEX.md)
 * [ADR-010: Stage 4 Multi-Account Vending Factory & SHA-Pinned CI/CD Supply Chain](docs/adr/ADR-010-multi-account-vending-and-supply-chain.md)
 * [Correction of Error `COE-001`: S3 Tier-1 `PUT` Micro-Batch Exhaustion & `v2.3` Watermark Compaction (`COST01-BP09`)](docs/postmortems/COE-001-s3-tier1-put-compaction.md)
 * [Correction of Error `COE-002`: WSL2 ACPI Sleep Recovery, Split-Horizon DNS & SSE Anti-Buffering (`REL12-BP02`)](docs/postmortems/COE-002-wsl2-acpi-sleep-and-sse-buffering.md)
