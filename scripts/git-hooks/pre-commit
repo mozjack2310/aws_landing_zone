@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+STAGED=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$STAGED" ] && exit 0
+
+# 1. Block forbidden local/secret/state/plan artifacts
+BAD_FILES=$(printf '%s\n' "$STAGED" | grep -E '(^|/)(\.env|backend\.hcl|users\.acl|tfplan\.bin|tfplan\.binary|tfplan\.json)$|\.(tfstate(\..*)?|tfplan|tfvars|tfvars\.json|key|csr|srl)$' || true)
+if [ -n "$BAD_FILES" ]; then
+  echo "[BLOCKED] Forbidden secret/state/plan artifact staged:"
+  printf '%s\n' "$BAD_FILES"
+  exit 1
+fi
+
+# 2. Scan staged added lines for structural secrets & literal 12-digit AWS ARNs
+ADDED=$(git diff --cached -U0 | grep -E '^\+' | grep -vE '^\+\+\+' || true)
+if printf '%s\n' "$ADDED" | grep -Eq 'BEGIN (RSA |EC |OPENSSH )?PRIVATE [K]EY|(A[K]IA|A[S]IA)[0-9A-Z]{16}|arn:aws(-[a-z]+)?:[a-z0-9-]+:[a-z0-9-]*:[0-9]{12}:'; then
+  echo "[BLOCKED] Potential secret key or hardcoded 12-digit AWS ARN detected in staged diff!"
+  exit 1
+fi
+
+# 3. Optional local untracked denylist (.git/opsec-denylist — never committed)
+if [ -f .git/opsec-denylist ]; then
+  DENY_PATTERNS=$(grep -vE '^\s*(#|$)' .git/opsec-denylist || true)
+  if [ -n "$DENY_PATTERNS" ] && printf '%s\n' "$ADDED" | grep -Fif <(printf '%s\n' "$DENY_PATTERNS") >/dev/null; then
+    echo "[BLOCKED] Staged diff matched a private entry in .git/opsec-denylist!"
+    exit 1
+  fi
+fi
+
+# 4. Canonical HCL format check on staged .tf files
+STAGED_TF=$(printf '%s\n' "$STAGED" | grep -E '\.tf$' || true)
+if [ -n "$STAGED_TF" ]; then
+  printf '%s\n' "$STAGED_TF" | xargs terraform fmt -check -diff || {
+    echo "[BLOCKED] Run 'terraform fmt -recursive' and re-stage."
+    exit 1
+  }
+fi
+
+# 5. Workflow YAML syntax check
+PY="$HOME/.venvs/pac-scanner/bin/python3"
+STAGED_WF=$(printf '%s\n' "$STAGED" | grep -E '^\.github/workflows/.*\.ya?ml$' || true)
+if [ -n "$STAGED_WF" ] && [ -x "$PY" ]; then
+  printf '%s\n' "$STAGED_WF" | xargs -r "$PY" -c 'import sys, yaml; [yaml.safe_load(open(f)) for f in sys.argv[1:]]'
+fi
+
+# 6. Targeted Checkov PaC scan on staged IaC / Workflow / Dockerfile targets
+CKV="$HOME/.venvs/pac-scanner/bin/checkov"
+if [ -x "$CKV" ]; then
+  for dir in bootstrap governance network-hub spoke-vending; do
+    if printf '%s\n' "$STAGED" | grep -q "^${dir}/.*\.tf$"; then
+      EXTRA=()
+      [ "$dir" = "spoke-vending" ] && EXTRA=(--external-checks-dir governance/policies)
+      "$CKV" -d "$dir" "${EXTRA[@]}" --framework terraform --compact --quiet
+    fi
+  done
+  [ -n "$STAGED_WF" ] && "$CKV" -d .github/workflows --framework github_actions --compact --quiet
+  if printf '%s\n' "$STAGED" | grep -q '^edge-broker/Dockerfile$'; then
+    "$CKV" -f edge-broker/Dockerfile --framework dockerfile --compact --quiet
+  fi
+fi
+
+echo "[PASS] pre-commit OPSEC, fmt, YAML, and Checkov gates cleared."
