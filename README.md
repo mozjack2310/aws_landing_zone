@@ -82,6 +82,7 @@ While the infrastructure's **idle baseline is `$0.00/month`** (zero NAT Gateways
 
 ## 3. Empirical Verification Artifacts & Operational Runbooks
 
+* [ADR-011: Zero-Secret Drift Watchdog, DynamoDB Limiter & Pre-Commit OPSEC Gate](docs/adr/ADR-011-zero-secret-drift-watchdog-and-finops-guardrails.md)
 * [Architecture Decision Records — Complete Chronological Register (`ADR-001` to `ADR-010`)](docs/adr/ADR_INDEX.md)
 * [ADR-010: Stage 4 Multi-Account Vending Factory & SHA-Pinned CI/CD Supply Chain](docs/adr/ADR-010-multi-account-vending-and-supply-chain.md)
 * [Correction of Error `COE-001`: S3 Tier-1 `PUT` Micro-Batch Exhaustion & `v2.3` Watermark Compaction (`COST01-BP09`)](docs/postmortems/COE-001-s3-tier1-put-compaction.md)
@@ -113,4 +114,10 @@ Member accounts (`forrad-log-archive`, `forrad-security-tooling`, `forrad-networ
 ```bash
 terraform -chdir=governance plan -parallelism=1 \
   -var='vended_accounts={"workloads_prod":{"name":"forrad-workloads-prod","email":"admin+forrad-prod@forradwx.com","ou_key":"workloads","environment":"prod"}}'
+```
+
+### Developer Pre-Commit OPSEC & PaC Gate (Fresh-Clone Bootstrap)
+```bash
+git config core.hooksPath scripts/git-hooks
+printf '# Local-only OPSEC denylist (untracked)\n%s\n' "$(aws sts get-caller-identity --query Account --output text)" > .git/opsec-denylist
 ```
