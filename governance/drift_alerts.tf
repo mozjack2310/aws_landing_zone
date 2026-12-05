@@ -66,6 +66,24 @@ resource "aws_sns_topic_policy" "allow_eventbridge_publish" {
           ArnEquals = {
             "aws:SourceArn" = aws_cloudwatch_event_rule.control_plane_drift.arn
           }
+          StringEquals = {
+            "aws:SourceAccount" = data.aws_caller_identity.current.account_id
+          }
+        }
+      },
+      {
+        Sid       = "AllowCloudWatchDLQAlarmPublish"
+        Effect    = "Allow"
+        Principal = { Service = "cloudwatch.amazonaws.com" }
+        Action    = "sns:Publish"
+        Resource  = aws_sns_topic.security_governance_alerts.arn
+        Condition = {
+          ArnEquals = {
+            "aws:SourceArn" = aws_cloudwatch_metric_alarm.drift_watchdog_dlq.arn
+          }
+          StringEquals = {
+            "aws:SourceAccount" = data.aws_caller_identity.current.account_id
+          }
         }
       }
     ]

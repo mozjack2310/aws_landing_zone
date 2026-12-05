@@ -84,3 +84,25 @@ variable "governance_state_bucket" {
   default     = ""
   nullable    = false
 }
+
+variable "dynamodb_max_write_request_units" {
+  description = "On-Demand WRU/sec blast-radius circuit breaker for hybrid_telemetry (-1 removes limit)"
+  type        = number
+  default     = 50 # 770x current load; caps a 24h runaway write loop at $2.70 ($0.00/mo idle)
+
+  validation {
+    condition     = var.dynamodb_max_write_request_units == -1 || (var.dynamodb_max_write_request_units >= 1 && var.dynamodb_max_write_request_units <= 1000)
+    error_message = "Must be -1 (unlimited) or between 1 and 1000 WRU/s for dev blast-radius control."
+  }
+}
+
+variable "dynamodb_max_read_request_units" {
+  description = "On-Demand RRU/sec blast-radius circuit breaker for hybrid_telemetry (-1 removes limit)"
+  type        = number
+  default     = 100 # Caps a 24h runaway read loop at $1.08 ($0.00/mo idle)
+
+  validation {
+    condition     = var.dynamodb_max_read_request_units == -1 || (var.dynamodb_max_read_request_units >= 1 && var.dynamodb_max_read_request_units <= 2000)
+    error_message = "Must be -1 (unlimited) or between 1 and 2000 RRU/s for dev blast-radius control."
+  }
+}

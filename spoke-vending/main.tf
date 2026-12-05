@@ -126,6 +126,11 @@ resource "aws_dynamodb_table" "hybrid_telemetry" {
   hash_key     = "StationID"
   range_key    = "FrameTimestamp"
 
+  on_demand_throughput {
+    max_read_request_units  = var.dynamodb_max_read_request_units
+    max_write_request_units = var.dynamodb_max_write_request_units
+  }
+
   attribute {
     name = "StationID"
     type = "S"

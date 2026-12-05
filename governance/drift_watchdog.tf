@@ -221,10 +221,34 @@ resource "aws_scheduler_schedule" "drift_watchdog_daily" {
   depends_on = [aws_iam_role_policy.drift_watchdog_scheduler]
 }
 
+# 5. SQS DLQ Visibility Alarm (1/10 Always Free Standard CloudWatch Alarms — $0.00/mo)
+resource "aws_cloudwatch_metric_alarm" "drift_watchdog_dlq" {
+  alarm_name          = "${local.drift_watchdog_name}-dlq-nonempty"
+  alarm_description   = "Alerts via SNS if EventBridge Scheduler or Lambda deposits a failed watchdog invocation into the SQS DLQ"
+  namespace           = "AWS/SQS"
+  metric_name         = "ApproximateNumberOfMessagesVisible"
+  statistic           = "Maximum"
+  period              = 300
+  evaluation_periods  = 1
+  datapoints_to_alarm = 1
+  threshold           = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.security_governance_alerts.arn]
+
+  dimensions = {
+    QueueName = aws_sqs_queue.drift_watchdog_dlq.name
+  }
+}
+
 output "drift_watchdog_lambda_arn" {
   value = aws_lambda_function.drift_watchdog.arn
 }
 
 output "drift_heartbeat_ssm_parameter" {
   value = aws_ssm_parameter.drift_audit_heartbeat.name
+}
+
+output "drift_watchdog_dlq_alarm_arn" {
+  value = aws_cloudwatch_metric_alarm.drift_watchdog_dlq.arn
 }
