@@ -18,3 +18,13 @@
 ## 3. Corrective Actions & Quantified ROI (`v2.3` Watermark Engine)
 * **Stream-Cursor Watermark Gate (`v2.3`):** Refactored `cold_parquet_sync.py` to inspect the Redis stream backlog via `XINFO GROUPS` (`last-delivered-id`) and hold compaction until either **15 minutes (`900s`)** have elapsed or **60+ frames** accumulate (`--force` bypass retained for on-demand testing).
 * **Quantified Resource Reduction:** Reduced S3 `PutObject` velocity by **93.3%** (`5,760 PUTs/day` -> `384 PUTs/day`, or `11,520 PUTs/month`), lowering projected S3 request spend from `~$0.86/mo` to **`< $0.06/mo`** while writing denser, more Athena-efficient Parquet row groups.
+
+---
+
+## 4. Finalized November 2026 Invoice Closeout (`$0.68 USD` Grand Total)
+
+Final billing reconciliation (`Issued 2026-12-01`) exposed a secondary **small-file read amplification** effect alongside the initial Tier-1 `PUT` spike (full breakdown in [`docs/finops/2026-11-monthly-ledger.md`](../finops/2026-11-monthly-ledger.md)):
+
+* **S3 Tier-1 (`43,684` PUT/COPY/POST/LIST):** `$0.22 USD`
+* **S3 Tier-2 (`433,994` GET & other):** `$0.17 USD` — triggered by Athena and compaction passes reading Parquet footers across `40,863` uncompacted shards (`0.093 GB-Mo` storage = `$0.00`, `0.002 TB` Athena scanned = `$0.01`).
+* **Follow-On Hardening:** Compacted `40,863` shards down to **`88` objects** (`125.05 MB -> 5.93 MB`, `-99.78%` object count / `-95.25%` storage), aligned `forrad-edge` to hourly flushes (`500 frames / 3600s` + `ExecStartPre --force`), scoped `athena-results/` to 7-day lifecycle expiration, and reverted `forrad-hybrid-telemetry-state-dev` from `alias/aws/dynamodb` (`$0.10` KMS) to the free AWS-Owned key (`SSE: null`).
