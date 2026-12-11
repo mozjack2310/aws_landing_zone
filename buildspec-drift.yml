@@ -1,0 +1,126 @@
+version: 0.2
+
+env:
+  variables:
+    TF_VERSION: "1.10.5"
+    TF_ARM64_SHA256: "0ca5d6977c7c46bfa4bbe030030b911e897cf0cb72bff5525fb76c10f1c3409a"
+    TF_PLUGIN_CACHE_DIR: "/tmp/tf-plugin-cache"
+    TF_IN_AUTOMATION: "true"
+
+phases:
+  install:
+    commands:
+      - mkdir -p /tmp/bin /tmp/tf-plugin-cache
+      - |
+        python3 - << 'PY'
+        import hashlib, os, stat, urllib.request, zipfile
+
+        ver = os.environ["TF_VERSION"]
+        expected = os.environ["TF_ARM64_SHA256"]
+        url = f"https://releases.hashicorp.com/terraform/{ver}/terraform_{ver}_linux_arm64.zip"
+        dest = "/tmp/terraform.zip"
+
+        urllib.request.urlretrieve(url, dest)
+        digest = hashlib.sha256(open(dest, "rb").read()).hexdigest()
+        if digest != expected:
+            raise SystemExit(f"SHA256 mismatch for Terraform {ver}: got {digest}, expected {expected}")
+
+        with zipfile.ZipFile(dest) as zf:
+            zf.extract("terraform", "/tmp/bin")
+        os.chmod("/tmp/bin/terraform", 0o755)
+        os.remove(dest)
+        print(f"Verified and installed Terraform {ver} (linux_arm64)")
+        PY
+      - export PATH="/tmp/bin:$PATH"
+      - terraform version
+
+  build:
+    commands:
+      - export PATH="/tmp/bin:$PATH"
+      - |
+        set +e
+        OVERALL_EXIT=0
+        OVERALL_RESULT="success"
+
+        for LAYER in bootstrap governance network-hub spoke-vending; do
+          echo "=== Auditing Layer: ${LAYER} ==="
+          terraform -chdir="${LAYER}" init -input=false -no-color \
+            -backend-config="bucket=${TF_STATE_BUCKET}"
+          INIT_RC=$?
+          if [ "${INIT_RC}" -ne 0 ]; then
+            echo "ERROR: terraform init failed in layer: ${LAYER}"
+            OVERALL_RESULT="failure"
+            OVERALL_EXIT=1
+            continue
+          fi
+
+          terraform -chdir="${LAYER}" plan -detailed-exitcode -no-color -input=false
+          PLAN_RC=$?
+          if [ "${PLAN_RC}" -eq 0 ]; then
+            echo "PASS: Layer ${LAYER} is IN_SYNC (Zero Drift)."
+          elif [ "${PLAN_RC}" -eq 2 ]; then
+            echo "CRITICAL DRIFT DETECTED in layer: ${LAYER}"
+            if [ "${OVERALL_RESULT}" != "failure" ]; then
+              OVERALL_RESULT="drift_detected"
+              OVERALL_EXIT=2
+            fi
+          else
+            echo "ERROR running terraform plan in layer: ${LAYER} (rc=${PLAN_RC})"
+            OVERALL_RESULT="failure"
+            OVERALL_EXIT=1
+          fi
+        done
+
+        echo "${OVERALL_RESULT}" > /tmp/drift_result.txt
+        exit "${OVERALL_EXIT}"
+
+  post_build:
+    commands:
+      - |
+        python3 - << 'PY'
+        import json, os, subprocess
+
+        result = "failure"
+        if os.path.exists("/tmp/drift_result.txt"):
+            result = open("/tmp/drift_result.txt").read().strip() or "failure"
+
+        sha = (os.environ.get("CODEBUILD_RESOLVED_SOURCE_VERSION") or "unknown")[:7]
+        if sha == "unknown":
+            try:
+                sha = subprocess.check_output(
+                    ["git", "rev-parse", "--short=7", "HEAD"], text=True
+                ).strip()
+            except Exception:
+                pass
+
+        payload = json.dumps(
+            {
+                "result": result,
+                "run_id": os.environ.get("CODEBUILD_BUILD_ID", "unknown"),
+                "run_number": str(os.environ.get("CODEBUILD_BUILD_NUMBER", "0")),
+                "sha": sha,
+                "event": os.environ.get("TRIGGER_EVENT", "codebuild_manual"),
+            },
+            separators=(",", ":"),
+        )
+
+        param_name = os.environ["HEARTBEAT_PARAM_NAME"]
+        subprocess.run(
+            [
+                "aws",
+                "ssm",
+                "put-parameter",
+                "--region",
+                os.environ.get("AWS_REGION", "us-east-1"),
+                "--name",
+                param_name,
+                "--type",
+                "String",
+                "--value",
+                payload,
+                "--overwrite",
+            ],
+            check=True,
+        )
+        print(f"Published drift heartbeat to {param_name}: {payload}")
+        PY
