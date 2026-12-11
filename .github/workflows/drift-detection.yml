@@ -1,14 +1,13 @@
 name: "Automated Platform Drift Detection"
 
+# Daily 04:23 America/Chicago execution moved to AWS EventBridge Scheduler -> CodeBuild
+# (forrad-platform-drift-runner, ADR-011). Retain manual GitHub OIDC audit fallback.
 on:
-  schedule:
-    - cron: "23 10 * * *"
   workflow_dispatch:
 
 concurrency:
   group: platform-drift-detection
   cancel-in-progress: false
-
 
 permissions:
   id-token: write
